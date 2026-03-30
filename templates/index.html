@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attrition Insight Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+    <div class="page-shell">
+        <main class="content-grid">
+            <section class="glass-panel form-panel">
+                <div class="section-heading">
+                    <p class="eyebrow">Employee Inputs</p>
+                    <h2>Attrition Prediction Form</h2>
+                </div>
+
+                {% if error %}
+                <div class="message error">{{ error }}</div>
+                {% endif %}
+
+                <form method="post" class="prediction-form">
+                    <div class="field model-selector">
+                        <label for="model_name">Prediction Model</label>
+                        <select id="model_name" name="model_name" required>
+                            {% for model_key, model_label in model_labels.items() %}
+                                <option value="{{ model_key }}" {% if selected_model == model_key %}selected{% endif %}>
+                                    {{ model_label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="actions-row">
+                        <button type="button" class="secondary-button" id="random-fill-button">Random Values</button>
+                        <button type="submit" class="primary-button">Predict Attrition</button>
+                    </div>
+
+                    <div class="form-grid">
+                        {% for feature in features %}
+                            <div class="field">
+                                <label for="{{ feature }}">{{ labels[feature] }}</label>
+
+                                {% if options.get(feature) %}
+                                    <select id="{{ feature }}" name="{{ feature }}" required>
+                                        <option value="">Select {{ labels[feature] }}</option>
+                                        {% for value in options[feature] %}
+                                            <option value="{{ value }}" {% if form_values[feature]|string == value|string %}selected{% endif %}>{{ value }}</option>
+                                        {% endfor %}
+                                    </select>
+                                {% else %}
+                                    <input
+                                        id="{{ feature }}"
+                                        name="{{ feature }}"
+                                        type="number"
+                                        placeholder="Enter {{ labels[feature] }}"
+                                        value="{{ form_values[feature] }}"
+                                        {% if numeric_ranges.get(feature) %}
+                                        min="{{ numeric_ranges[feature]['min'] }}"
+                                        max="{{ numeric_ranges[feature]['max'] }}"
+                                        data-random-min="{{ numeric_ranges[feature]['min'] }}"
+                                        data-random-max="{{ numeric_ranges[feature]['max'] }}"
+                                        data-random-median="{{ numeric_ranges[feature]['median'] }}"
+                                        {% endif %}
+                                        required
+                                    >
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </form>
+            </section>
+
+            <aside class="glass-panel result-panel">
+                <div class="section-heading">
+                    <p class="eyebrow">Prediction Result</p>
+                    <h2>Result Overview</h2>
+                </div>
+
+                {% if prediction %}
+                    <div class="result-topline">
+                        <div class="result-badge {{ 'danger' if prediction == 'Yes' else 'safe' }}">
+                            {{ prediction }}
+                        </div>
+                        <p class="model-used">{{ model_labels[selected_model] }}</p>
+                    </div>
+
+                    <p class="result-copy">
+                        The employee is <strong>{{ 'at higher risk of attrition' if prediction == 'Yes' else 'more likely to stay' }}</strong>
+                        based on the submitted values.
+                    </p>
+
+                    {% if probability is not none %}
+                        <div class="viz-grid">
+                            <div class="viz-card">
+                                <span class="viz-label">Attrition Risk</span>
+                                <div class="gauge-ring" style="--risk-value: {{ probability }};">
+                                    <div class="gauge-inner">
+                                        <strong>{{ probability }}%</strong>
+                                        <span>risk</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="viz-card">
+                                <span class="viz-label">Probability Split</span>
+                                <div class="bar-group">
+                                    <div class="bar-row">
+                                        <span>Leave</span>
+                                        <div class="bar-track">
+                                            <div class="bar-fill danger" style="width: {{ probability }}%;"></div>
+                                        </div>
+                                        <strong>{{ probability }}%</strong>
+                                    </div>
+                                    <div class="bar-row">
+                                        <span>Stay</span>
+                                        <div class="bar-track">
+                                            <div class="bar-fill safe" style="width: {{ stay_probability }}%;"></div>
+                                        </div>
+                                        <strong>{{ stay_probability }}%</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="signal-card">
+                            <div class="signal-header">
+                                <span>Risk Signal</span>
+                                <strong>{{ 'Elevated' if probability >= 50 else 'Moderate' if probability >= 30 else 'Low' }}</strong>
+                            </div>
+                            <div class="signal-scale">
+                                <div class="signal-indicator" style="left: calc({{ probability }}% - 10px);"></div>
+                            </div>
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <div class="empty-state">
+                        <p>Enter employee details or use the random values button to fill the form instantly.</p>
+                    </div>
+                {% endif %}
+            </aside>
+        </main>
+    </div>
+
+    <script>
+        const randomFillButton = document.getElementById("random-fill-button");
+
+        if (randomFillButton) {
+            randomFillButton.addEventListener("click", () => {
+                document.querySelectorAll(".prediction-form select").forEach((select) => {
+                    if (select.id === "model_name") {
+                        return;
+                    }
+
+                    const availableOptions = Array.from(select.options).filter((option) => option.value !== "");
+                    if (availableOptions.length > 0) {
+                        const randomIndex = Math.floor(Math.random() * availableOptions.length);
+                        select.value = availableOptions[randomIndex].value;
+                    }
+                });
+
+                document.querySelectorAll(".prediction-form input[type='number']").forEach((input) => {
+                    const min = Number(input.dataset.randomMin ?? input.min ?? 0);
+                    const max = Number(input.dataset.randomMax ?? input.max ?? min + 10);
+                    const value = Math.floor(Math.random() * (max - min + 1)) + min;
+                    input.value = value;
+                });
+            });
+        }
+    </script>
+</body>
+</html>
